@@ -12,6 +12,10 @@
   header { background: var(--bleu); color: #fff; padding: 16px 24px; }
   h1 { margin: 0; font: 400 1.5rem Georgia, serif; }
   header p { margin: 4px 0 0; color: #cfe0ec; font-size: .92rem; max-width: 75ch; }
+  .qui { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  .qui button { background: transparent; color: #fff; border-color: #7fa0b8; }
+  .qui button:hover { border-color: var(--or); }
+  .qui button[aria-pressed=true] { background: var(--or); border-color: var(--or); color: #2e220a; font-weight: 600; }
   .cadre { display: grid; grid-template-columns: 230px minmax(280px, 1fr) minmax(320px, 1.35fr); gap: 24px; padding: 24px; max-width: 1500px; margin: auto; align-items: start; }
   h2 { font-size: 1rem; margin: 0 0 10px; }
   ul { list-style: none; margin: 0 0 12px; padding: 0; max-height: 420px; overflow: auto; }
@@ -35,14 +39,15 @@
   #formats button[aria-pressed=true] { background: var(--bleu); border-color: var(--bleu); color: #fff; }
   #etat { min-height: 1.5em; margin: 0; color: #14633f; font-weight: 600; }
   .apercu { position: sticky; top: 16px; }
-  @media (max-width: 1050px) { .cadre { grid-template-columns: 220px 1fr; } .apercu { grid-column: 1 / -1; position: static; } }
-  @media (max-width: 640px) { .cadre { grid-template-columns: 1fr; padding: 16px; } ul { max-height: 220px; } }
+  @media (max-width: 1050px) { .cadre { grid-template-columns: 220px minmax(0, 1fr); } .apercu { grid-column: 1 / -1; position: static; } }
+  @media (max-width: 640px) { .cadre { grid-template-columns: minmax(0, 1fr); padding: 16px; } ul { max-height: 220px; } }
 </style>
 </head>
 <body>
 <header>
   <h1>Atelier des vœux 2027</h1>
-  <p>Une ligne par destinataire, un lien pour chacun. La liste reste dans ce navigateur, sur cet appareil : enregistrez une copie de temps en temps.</p>
+  <p>Une ligne par destinataire, un lien pour chacun. Chaque expéditeur a sa liste ; elle reste dans ce navigateur, sur cet appareil : enregistrez une copie de temps en temps.</p>
+  <div class="qui" id="qui" role="group" aria-labelledby="quiTitre"><span id="quiTitre">Qui envoie les cartes ?</span></div>
 </header>
 
 <div class="cadre">
@@ -53,7 +58,7 @@
     <details>
       <summary>Ajouter plusieurs personnes</summary>
       <label>Une formule par ligne <textarea id="lot" rows="5" placeholder="Chère Marie,&#10;Cher Paul,"></textarea></label>
-      <p>Chaque carte reprend le message, la signature et la citation affichés.</p>
+      <p>Chaque carte reprend le message, la signature, la citation et le bouton affichés.</p>
       <button type="button" id="ajouterLot">Créer ces cartes</button>
     </details>
     <details>
@@ -73,6 +78,9 @@
     <label>Citation <small>(facultatif, dans le ciel de la carte ; guillemets ajoutés)</small> <textarea id="citation" rows="2"></textarea></label>
     <label>Auteur de la citation <input id="auteur"></label>
     <div class="rang"><button type="button" id="citationPartout">Mettre cette citation sur toutes les cartes</button></div>
+    <label>Bouton vers un site <small>(facultatif, sous la carte à droite)</small> <input id="site" inputmode="url" autocomplete="url" placeholder="www.exemple.fr"></label>
+    <label>Texte du bouton <small>(sinon, l’adresse du site)</small> <input id="bouton" maxlength="40" placeholder="Découvrir mon site"></label>
+    <div class="rang"><button type="button" id="sitePartout">Mettre ce bouton sur toutes les cartes</button></div>
     <div class="rang">
       <button type="button" class="principal" id="copier">Copier le lien</button>
       <button type="button" id="mail">Préparer un e-mail</button>
@@ -91,8 +99,13 @@
 <script>
   // Adresse utilisée dans les liens quand l’atelier est ouvert depuis l’ordinateur.
   const ADRESSE_PUBLIQUE = "https://gerardclech75020.github.io/carte-voeux/";
-  const CLE = "voeux-2027";
-  const CHAMPS = ["pour", "appel", "message", "signature", "citation", "auteur"];
+  // Une liste par expéditeur ; ces valeurs préremplissent sa première carte.
+  const EXPEDITEURS = {
+    "Gérard": { cle: "voeux-2027", signature: "Gérard", site: "", bouton: "" },
+    "Reine": { cle: "voeux-2027-reine", signature: "Reine", site: "https://libre-a-ma-facon-reine-paris20.gerardclech.chatgpt.site/", bouton: "Libre à ma façon" }
+  };
+  const CLE_QUI = "voeux-2027-expediteur";
+  const CHAMPS = ["pour", "appel", "message", "signature", "citation", "auteur", "site", "bouton"];
   const CITATION = { citation: "Le vent se lève !… Il faut tenter de vivre !", auteur: "Paul Valéry" };
   const MODELES = {
     "Client": { appel: "Chère cliente, cher client,", message: "Je vous remercie de la confiance que vous m’avez témoignée cette année.\n\nQue 2027 vous apporte, à vous et à vos équipes, réussite, sérénité et de beaux projets à mener ensemble." },
@@ -101,14 +114,34 @@
   };
 
   const $ = id => document.getElementById(id);
-  const nouvelle = (d = {}) => ({ pour: "", signature: "Gérard", envoyee: false, ...CITATION, ...MODELES.Ami, ...d });
+  const nouvelle = (d = {}) => {
+    const { signature, site, bouton } = EXPEDITEURS[qui];
+    return { pour: "", signature, site, bouton, envoyee: false, ...CITATION, ...MODELES.Ami, ...d };
+  };
   // Complète aussi les listes enregistrées avant l’ajout de la citation.
   const reprendre = c => ({ ...Object.fromEntries(CHAMPS.map(k => [k, String(c[k] ?? CITATION[k] ?? "")])), envoyee: !!c.envoyee });
 
-  let cartes, actif = 0;
-  try { cartes = JSON.parse(localStorage.getItem(CLE)); } catch (_) {}
-  if (!Array.isArray(cartes) || !cartes.length) cartes = [nouvelle()];
-  cartes = cartes.map(reprendre);
+  let qui = "Gérard", cartes, actif = 0;
+  try { const q = localStorage.getItem(CLE_QUI); if (Object.hasOwn(EXPEDITEURS, q)) qui = q; } catch (_) {}
+  function charger() {
+    cartes = null; actif = 0;
+    try { cartes = JSON.parse(localStorage.getItem(EXPEDITEURS[qui].cle)); } catch (_) {}
+    if (!Array.isArray(cartes) || !cartes.length) cartes = [nouvelle()];
+    cartes = cartes.map(reprendre);
+    document.querySelectorAll("#qui button").forEach(b => b.setAttribute("aria-pressed", b.textContent === qui));
+  }
+  for (const nom of Object.keys(EXPEDITEURS)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = nom;
+    b.onclick = () => {
+      if (nom === qui) return;
+      garder(); qui = nom;
+      try { localStorage.setItem(CLE_QUI, qui); } catch (_) {}
+      charger(); toutAfficher(); dire(`Liste de ${qui}.`);
+    };
+    $("qui").append(b);
+  }
+  charger();
 
   function code(c) {
     const octets = new TextEncoder().encode(JSON.stringify(CHAMPS.map(k => c[k].trim())));
@@ -118,7 +151,7 @@
 
   function dire(t) { $("etat").textContent = t; }
   function garder() {
-    try { localStorage.setItem(CLE, JSON.stringify(cartes)); }
+    try { localStorage.setItem(EXPEDITEURS[qui].cle, JSON.stringify(cartes)); }
     catch (_) { dire("Ce navigateur refuse de garder la liste : enregistrez une copie."); }
   }
 
@@ -178,7 +211,10 @@
     $("modeles").append(b);
   }
 
-  $("ajouter").onclick = () => { cartes.push(nouvelle({ signature: cartes[actif].signature, citation: cartes[actif].citation, auteur: cartes[actif].auteur })); actif = cartes.length - 1; garder(); toutAfficher(); $("appel").select(); };
+  // Ce qu’une nouvelle carte reprend de la carte affichée.
+  const communs = () => Object.fromEntries(["signature", "citation", "auteur", "site", "bouton"].map(k => [k, cartes[actif][k]]));
+
+  $("ajouter").onclick = () => { cartes.push(nouvelle(communs())); actif = cartes.length - 1; garder(); toutAfficher(); $("appel").select(); };
   $("supprimer").onclick = () => {
     if (!confirm(`Supprimer la carte « ${cartes[actif].appel} » ?`)) return;
     cartes.splice(actif, 1);
@@ -189,9 +225,9 @@
   $("ajouterLot").onclick = () => {
     const noms = $("lot").value.split("\n").map(s => s.trim()).filter(Boolean);
     if (!noms.length) return dire("Écrivez au moins une formule d’appel.");
-    const { message, signature, citation, auteur } = cartes[actif];
+    const reprises = { message: cartes[actif].message, ...communs() };
     const debut = cartes.length;
-    cartes.push(...noms.map(appel => nouvelle({ appel, message, signature, citation, auteur })));
+    cartes.push(...noms.map(appel => nouvelle({ ...reprises, appel })));
     actif = debut; $("lot").value = "";
     garder(); toutAfficher(); dire(noms.length > 1 ? `${noms.length} cartes créées.` : "Carte créée.");
   };
@@ -202,6 +238,17 @@
     cartes.forEach(c => Object.assign(c, { citation, auteur }));
     garder(); dire("Citation mise sur toutes les cartes.");
   };
+
+  $("sitePartout").onclick = () => {
+    const { site, bouton } = cartes[actif];
+    if (!confirm(site.trim() ? `Mettre ce bouton sur toutes les cartes (${cartes.length}) ?` : `Retirer le bouton de toutes les cartes (${cartes.length}) ?`)) return;
+    cartes.forEach(c => Object.assign(c, { site, bouton }));
+    garder(); dire(site.trim() ? "Bouton mis sur toutes les cartes." : "Bouton retiré de toutes les cartes.");
+  };
+  $("site").addEventListener("change", () => {
+    const s = $("site").value.trim();
+    if (s && !/^(https?:\/\/)?[^\s\/:@]+\.[^\s\/:@]{2,}(:\d+)?([\/?#]\S*)?$/i.test(s)) dire("Cette adresse de site semble incorrecte : le bouton ne s’affichera peut-être pas.");
+  });
 
   $("copier").onclick = async () => {
     const l = lien(cartes[actif]);
@@ -218,7 +265,7 @@
   $("exporter").onclick = () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(cartes, null, 2)], { type: "application/json" }));
-    a.download = "voeux-2027-destinataires.json"; a.click();
+    a.download = `voeux-2027-${qui === "Reine" ? "reine" : "gerard"}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   $("importer").onclick = () => $("fichier").click();
@@ -228,7 +275,7 @@
     try {
       const lu = JSON.parse(await f.text());
       if (!Array.isArray(lu) || !lu.length || !lu.every(c => c && typeof c === "object")) throw 0;
-      if (!confirm(`Remplacer la liste actuelle par les cartes de cette copie (${lu.length}) ?`)) return;
+      if (!confirm(`Remplacer la liste de ${qui} par les cartes de cette copie (${lu.length}) ?`)) return;
       cartes = lu.map(reprendre);
       actif = 0; garder(); toutAfficher(); dire("Liste reprise.");
     } catch (_) { dire("Ce fichier n’est pas une copie de l’atelier."); }
