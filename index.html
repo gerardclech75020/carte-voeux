@@ -431,6 +431,25 @@
   const table = $("table");
   const calme = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // Textes courants, remplacés dans les liens par leur numéro pour les raccourcir.
+  // Même liste dans index.html et atelier.html. Des liens déjà envoyés en dépendent :
+  // ne rien modifier ni déplacer, seulement ajouter à la fin, dans les deux fichiers.
+  const COURANTS = [
+    "",
+    "Gérard",
+    "Reine",
+    "Le vent se lève !… Il faut tenter de vivre !",
+    "Paul Valéry",
+    "https://libre-a-ma-facon-reine-paris20.gerardclech.chatgpt.site/",
+    "Libre à ma façon",
+    "Je vous remercie de la confiance que vous m’avez témoignée cette année.\n\nQue 2027 vous apporte, à vous et à vos équipes, réussite, sérénité et de beaux projets à mener ensemble.",
+    "Que 2027 vous garde en bonne santé et nous donne mille occasions de nous retrouver, de rire et de partager de bons moments.\n\nJe vous embrasse.",
+    "Que 2027 soit pour toi et les tiens une année magnifique, pleine de santé, de beaux projets et de bonheurs en tous genres.\n\nAu plaisir de nous revoir très vite.",
+    "Chère cliente, cher client,",
+    "Mes chers tous,",
+    "Cher ami,"
+  ];
+
   // Le texte voyage dans la partie du lien située après « # » :
   // elle reste dans le navigateur et n’est jamais envoyée au serveur.
   function lireLien() {
@@ -438,7 +457,8 @@
     let texte = {};
     try {
       const brut = atob(p.get("v").replace(/-/g, "+").replace(/_/g, "/"));
-      const t = JSON.parse(new TextDecoder().decode(Uint8Array.from(brut, c => c.charCodeAt(0))));
+      let t = JSON.parse(new TextDecoder().decode(Uint8Array.from(brut, c => c.charCodeAt(0))));
+      if (Array.isArray(t)) t = t.map(x => typeof x === "number" ? COURANTS[x] ?? "" : x);
       if (Array.isArray(t)) texte = { pour: t[0], appel: t[1], message: t[2], signature: t[3], citation: t[4] || "", auteur: t[5] || "", site: t[6] || "", bouton: t[7] || "" };
     } catch (_) { /* lien simple ou abîmé : texte par défaut */ }
     return { ...DEFAUT, ...texte, apercu: p.has("apercu") };

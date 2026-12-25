@@ -38,6 +38,7 @@
   iframe { border: 0; display: block; transform-origin: 0 0; }
   #formats button[aria-pressed=true] { background: var(--bleu); border-color: var(--bleu); color: #fff; }
   #etat { min-height: 1.5em; margin: 0; color: #14633f; font-weight: 600; }
+  .aide { margin: 0 0 14px; font-size: .9rem; color: #52626f; }
   .apercu { position: sticky; top: 16px; }
   @media (max-width: 1050px) { .cadre { grid-template-columns: 220px minmax(0, 1fr); } .apercu { grid-column: 1 / -1; position: static; } }
   @media (max-width: 640px) { .cadre { grid-template-columns: minmax(0, 1fr); padding: 16px; } ul { max-height: 220px; } }
@@ -82,11 +83,13 @@
     <label>Texte du bouton <small>(sinon, l’adresse du site)</small> <input id="bouton" maxlength="40" placeholder="Découvrir mon site"></label>
     <div class="rang"><button type="button" id="sitePartout">Mettre ce bouton sur toutes les cartes</button></div>
     <div class="rang">
-      <button type="button" class="principal" id="copier">Copier le lien</button>
+      <button type="button" class="principal" id="copierMail">Copier pour un e-mail</button>
+      <button type="button" id="copier">Copier le lien</button>
       <button type="button" id="mail">Préparer un e-mail</button>
       <button type="button" id="voir">Voir la carte</button>
     </div>
     <p id="etat" role="status"></p>
+    <p class="aide"><strong>Copier pour un e-mail</strong> : à coller dans votre message, le lien se cache derrière « Ouvrir ma carte de vœux 2027 ». <strong>Copier le lien</strong> : pour un SMS ou WhatsApp, où l’adresse reste visible.</p>
     <label class="case"><input type="checkbox" id="envoyee"> Carte envoyée</label>
   </main>
 
@@ -143,8 +146,29 @@
   }
   charger();
 
+  // Textes courants, remplacés dans les liens par leur numéro pour les raccourcir.
+  // Même liste dans index.html et atelier.html. Des liens déjà envoyés en dépendent :
+  // ne rien modifier ni déplacer, seulement ajouter à la fin, dans les deux fichiers.
+  const COURANTS = [
+    "",
+    "Gérard",
+    "Reine",
+    "Le vent se lève !… Il faut tenter de vivre !",
+    "Paul Valéry",
+    "https://libre-a-ma-facon-reine-paris20.gerardclech.chatgpt.site/",
+    "Libre à ma façon",
+    "Je vous remercie de la confiance que vous m’avez témoignée cette année.\n\nQue 2027 vous apporte, à vous et à vos équipes, réussite, sérénité et de beaux projets à mener ensemble.",
+    "Que 2027 vous garde en bonne santé et nous donne mille occasions de nous retrouver, de rire et de partager de bons moments.\n\nJe vous embrasse.",
+    "Que 2027 soit pour toi et les tiens une année magnifique, pleine de santé, de beaux projets et de bonheurs en tous genres.\n\nAu plaisir de nous revoir très vite.",
+    "Chère cliente, cher client,",
+    "Mes chers tous,",
+    "Cher ami,"
+  ];
+
   function code(c) {
-    const octets = new TextEncoder().encode(JSON.stringify(CHAMPS.map(k => c[k].trim())));
+    const textes = CHAMPS.map(k => { const s = c[k].trim(), n = COURANTS.indexOf(s); return n < 0 ? s : n; });
+    while (textes.length > 4 && textes.at(-1) === 0) textes.pop();
+    const octets = new TextEncoder().encode(JSON.stringify(textes));
     return btoa(Array.from(octets, o => String.fromCharCode(o)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
   const lien = c => (location.protocol === "https:" ? new URL("./", location).href : ADRESSE_PUBLIQUE) + "#v=" + code(c);
@@ -254,6 +278,17 @@
     const l = lien(cartes[actif]);
     try { await navigator.clipboard.writeText(l); dire("Lien copié."); }
     catch (_) { prompt("Copiez ce lien :", l); }
+  };
+  // Texte cliquable pour les messageries qui acceptent la mise en forme, adresse seule pour les autres.
+  $("copierMail").onclick = async () => {
+    const l = lien(cartes[actif]);
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/html": new Blob([`<a href="${l}">Ouvrir ma carte de vœux 2027</a>`], { type: "text/html" }),
+        "text/plain": new Blob([l], { type: "text/plain" })
+      })]);
+      dire("Copié : collez dans votre e-mail (Ctrl + V).");
+    } catch (_) { dire("Ce navigateur ne permet pas cette copie : utilisez « Copier le lien »."); }
   };
   $("mail").onclick = () => {
     const c = cartes[actif];
